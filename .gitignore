@@ -7,3 +7,4 @@ __pycache__/
 *.pyc
 # Generated analysis output (keep the scripts, not the plots)
 analysis/out/
+analysis/data/synthetic/

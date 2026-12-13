@@ -5,9 +5,10 @@
 //   2. check for sensor faults
 //   3. compensate:  R = A135 - B(T, RH)
 //   4. update the air-quality rule (not during warm-up or MQ-135 fault)
-//   5. print one CSV row on Serial
-//   6. send a packet if it is due (every 10 s, or at once when the flags
-//      change, but never closer than 5 s to the previous packet)
+//   5. decide whether a packet is due (every 10 s, or at once when the
+//      flags change, but never closer than 5 s to the previous packet)
+//   6. print one CSV row on Serial
+//   7. send the packet if it is due
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -143,23 +144,15 @@ static void run_cycle(uint32_t now)
     if (!bme_ok)       flags |= PKT_FLAG_BME_FAULT;
     if (warming_up)    flags |= PKT_FLAG_WARMUP;
 
-    // 6. Decide whether to transmit (done before printing so the row can
-    //    show which sequence number went out).
+    // 5. Decide whether a packet goes out this cycle.
     uint32_t since_tx = now - last_tx_ms;
-    bool periodic   = since_tx >= TX_PERIOD_MS;
-    bool changed    = flags != last_sent_flags && since_tx >= TX_MIN_GAP_MS;
-    bool send_now   = radio_ok && (!sent_any || periodic || changed);
-    int32_t seq_sent = -1;
-    if (send_now) {
-        send_packet(a135, t, rh, bme_ok, flags);
-        seq_sent        = seq;
-        seq++;                      // wraps 65535 -> 0 on its own
-        last_tx_ms      = now;
-        last_sent_flags = flags;
-        sent_any        = true;
-    }
+    bool periodic = since_tx >= TX_PERIOD_MS;
+    bool changed  = flags != last_sent_flags && since_tx >= TX_MIN_GAP_MS;
+    bool send_now = radio_ok && (!sent_any || periodic || changed);
 
-    // 5. CSV row: raw, filtered and compensated values plus state.
+    // 6. CSV row: raw, filtered and compensated values plus state.
+    //    Printed BEFORE sending, so a PC timestamp on this line marks the
+    //    start of the transmission (used for latency in link_stats.py).
     Serial.print(now);                 Serial.print(',');
     Serial.print((int)adc_raw);        Serial.print(',');
     Serial.print(a135, 1);             Serial.print(',');
@@ -170,8 +163,18 @@ static void run_cycle(uint32_t now)
     Serial.print(mq_fault ? 1 : 0);    Serial.print(',');
     Serial.print(bme_ok ? 0 : 1);      Serial.print(',');
     Serial.print(warming_up ? 1 : 0);  Serial.print(',');
-    if (seq_sent >= 0) Serial.print(seq_sent);   // empty if nothing sent
+    if (send_now) Serial.print(seq);   // seq_sent column; empty if nothing sent
     Serial.println();
+    Serial.flush();                    // finish printing before the radio starts
+
+    // 7. Send.
+    if (send_now) {
+        send_packet(a135, t, rh, bme_ok, flags);
+        seq++;                         // wraps 65535 -> 0 on its own
+        last_tx_ms      = now;
+        last_sent_flags = flags;
+        sent_any        = true;
+    }
 }
 
 // ---------------- Arduino entry points ----------------
