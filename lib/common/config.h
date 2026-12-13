@@ -127,7 +127,10 @@
 
 #define USE_OLED            1        // set to 0 if no SSD1306 is fitted
 #define OLED_I2C_ADDR       0x3C
+#define OLED_WIDTH          128
+#define OLED_HEIGHT         64
 #define OLED_REFRESH_MS     1000
+#define SERIAL_STATUS_MS    5000     // "# NO DATA" status line period on Serial
 
 // Output patterns (all non-blocking, timed with millis()).
 #define BEEP_ON_MS          100      // abnormal: one short beep...
